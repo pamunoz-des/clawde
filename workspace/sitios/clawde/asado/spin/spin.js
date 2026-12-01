@@ -1,5 +1,5 @@
 'use strict';
-const $=id=>document.getElementById(id), wheel=$('wheel');
+const $=id=>document.getElementById(id), wheel=$('wheel'), demoMode=new URLSearchParams(location.search).get('demo')==='1';
 let ctx=null,music=null,sound=false,step=0,angle=0,busy=false,last=null,initialized=false,active=false,queue=[],polling=false;
 const melody=[72,76,79,84,79,76,74,77,81,86,81,77,76,79,83,88,83,79,74,77,81,84,81,77];
 function tone(note,duration=.1,type='square',volume=.035,delay=0){if(!sound||!ctx||ctx.state!=='running')return;const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=440*Math.pow(2,(note-69)/12);g.gain.setValueAtTime(volume,t);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+duration)}
@@ -29,11 +29,11 @@ function spin(draw,demo=false){
  function frame(t){const progress=Math.min(1,Math.max(0,(t-start)/duration));angle=target*(1-Math.pow(1-progress,3));wheel.style.transform=`rotate(${angle}deg)`;const current=under(angle,names.length);if(current!==previous){$('candidate').textContent=names[current];if(t-lastTick>45){tone(67,.055,'square',.045);lastTick=t}previous=current}
  if(progress<1){requestAnimationFrame(frame);return}
  $('candidate').textContent=names[idx];show('¡Felicidades, '+names[idx]+'!',demo?'Demostración completada. No se ha asignado ningún premio.':'¡Eres el ganador de Spin & Win!');celebrate();
- setTimeout(()=>{busy=false;$('demo').disabled=false;if(queue.length)spin(queue.shift());else idle()},4400);
+ setTimeout(()=>{busy=false;$('demo').disabled=!demoMode&&active;if(queue.length)spin(queue.shift());else idle()},4400);
  }requestAnimationFrame(frame);
 }
-$('demo').onclick=()=>{const pool=demoNames.slice();spin({pool,winnerIndex:Math.floor(Math.random()*pool.length)},true)};
-async function refresh(){if(polling)return;polling=true;try{const r=await fetch('/api/asado/spin-state',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();active=!!d.active;eligible=Array.isArray(d.eligible)?d.eligible:[]; $('state').textContent=active?'● RULETA ACTIVA · Sorteo en vivo':'○ A LA ESPERA DE COORDINACIÓN';const draws=Array.isArray(d.draws)?d.draws:[],key=draws.at(-1)?.time||null;
+$('demo').onclick=()=>{if(!demoMode&&active)return;const pool=eligible.length?eligible.slice():demoNames.slice();spin({pool,winnerIndex:Math.floor(Math.random()*pool.length)},true)};
+async function refresh(){if(polling)return;polling=true;try{const r=await fetch('/api/asado/spin-state',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const d=await r.json();active=!!d.active;eligible=Array.isArray(d.eligible)?d.eligible:[]; $('state').textContent=active?'● RULETA ACTIVA · Sorteo en vivo':'○ A LA ESPERA DE COORDINACIÓN';$('demo').disabled=busy||(!demoMode&&active);if(demoMode){$('state').textContent='● MODO DEMO · SIN PREMIOS OFICIALES';if(!busy&&JSON.stringify(eligible)!==JSON.stringify(displayed))idle();if(!initialized){initialized=true;show('Modo demostración','No modifica los sorteos oficiales.');if(!busy)idle()}return}const draws=Array.isArray(d.draws)?d.draws:[],key=draws.at(-1)?.time||null;if(initialized&&!key&&last){last=null;queue=[];if(!busy){idle();show('Ruleta reiniciada','A la espera del próximo sorteo.')}}
  if(!initialized){initialized=true;last=key;if(d.lastWinner&&!busy)show('Último ganador: '+d.lastWinner,'A la espera del próximo sorteo.');if(!busy)idle()}
  else if(key&&key!==last){const pos=draws.findIndex(x=>x.time===last);const fresh=pos>=0?draws.slice(pos+1):last===null?draws:[draws.at(-1)];last=key;for(const draw of fresh)spin(draw)}else if(!busy&&JSON.stringify(eligible)!==JSON.stringify(displayed))idle();
  }catch(e){$('state').textContent='Sin conexión · Reintentando…'}finally{polling=false}}
