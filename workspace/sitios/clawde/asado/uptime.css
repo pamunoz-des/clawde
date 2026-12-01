@@ -1,0 +1,7 @@
+/* Asado Infra: Uptime floating mascot */
+.uptime-floating{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:20;width:clamp(85px,11vw,148px);pointer-events:none;user-select:none;filter:drop-shadow(0 7px 9px rgba(16,62,61,.23));animation:uptime-bob 3.8s ease-in-out infinite;}
+.uptime-floating img{display:block;width:100%;height:auto;}
+@keyframes uptime-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+@media(max-width:600px){.uptime-floating{width:72px;right:max(8px,env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom,0px));}}
+@media(prefers-reduced-motion:reduce){.uptime-floating{animation:none;}}
+@media print{.uptime-floating{display:none;}}
