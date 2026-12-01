@@ -36,6 +36,26 @@ export function registerRiddle({router,s,auth,guard,save,person}){
  p.lastAttempt=Date.now();if(!correct(n,answer)){await save();return r.status(400).json({error:'ACCESS DENIED — Inténtalo nuevamente'})}
  p.done=n;if(n===12)p.finished=new Date().toISOString();await save();return r.json(view(q.id));
  });
- router.get('/api/riddle-admin',guard,(q,r)=>r.json({active:game.active,ranking:rank()}));
+ router.post('/api/riddle-reset',guard,async(q,r)=>{
+    if(q.body.confirm!=='RESET-RIDDLE')
+        return r.status(400).json({
+            error:'Confirmacion requerida'
+        });
+
+    const removed=Object.keys(game.players).length;
+
+    game.active=false;
+    game.players={};
+
+    await save();
+
+    return r.json({
+        ok:true,
+        active:false,
+        removed,
+        ranking:rank()
+    });
+});
+router.get('/api/riddle-admin',guard,(q,r)=>r.json({active:game.active,ranking:rank()}));
  router.post('/api/riddle-admin',guard,async(q,r)=>{if(typeof q.body.active!=='boolean')return r.status(400).json({error:'Estado inválido'});game.active=q.body.active;await save();r.json({active:game.active,ranking:rank()})});
 }
