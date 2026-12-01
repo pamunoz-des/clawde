@@ -6,10 +6,21 @@ import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 const fresh=()=>({sessions:{},joined:[],subscriptions:{},subscriptionOwners:{},pair:false,spin:false,results:[],draws:[],notices:[],pushHistory:[]});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function loadRoster(){
+ const config=process.env.ASADO_PARTICIPANTS_B64||'W10=';
+ if(config!=='BLOB:participants.json')return JSON.parse(Buffer.from(config,'base64').toString('utf8'));
+ const blob=BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient('participants.json');
+ const people=JSON.parse((await blob.downloadToBuffer()).toString('utf8').replace(/^\uFEFF/,''));
+ if(!Array.isArray(people)||!people.length)throw Error('Invalid roster');
+ for(const key of ['id','name','code','gameCode'])if(people.some(p=>typeof p?.[key]!=='string'||!p[key].trim())||new Set(people.map(p=>p[key])).size!==people.length)throw Error('Invalid roster field');
+ const byId=new Map(people.map(p=>[p.id,p]));
+ if(people.some(p=>p.pair===p.id||byId.get(p.pair)?.pair!==p.id))throw Error('Invalid roster pairing');
+ return people;
+}
 async function dispatch(req,context){
  const admin=process.env.ADMIN_KEY||'';
  if(admin.length<16)throw Error('Missing ADMIN_KEY');
- const people=JSON.parse(Buffer.from(process.env.ASADO_PARTICIPANTS_B64||'W10=','base64').toString('utf8'));
+ const people=await loadRoster();
  const ready=!!(process.env.VAPID_PUBLIC&&process.env.VAPID_PRIVATE&&process.env.VAPID_SUBJECT);
  if(ready)push.setVapidDetails(process.env.VAPID_SUBJECT,process.env.VAPID_PUBLIC,process.env.VAPID_PRIVATE);
  const blob=BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient('state.json');
@@ -46,6 +57,7 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
   Object.assign(s,fresh(),{riddle:{active:false,players:{}}});
   await save();return r.json({ok:true,backup:backupName,removed:counts,active:false});
  });
+ router.get('/api/roster-admin',guard,(q,r)=>r.json({source:process.env.ASADO_PARTICIPANTS_B64==='BLOB:participants.json'?'blob':'environment',total:people.length,people:people.map(p=>({id:p.id,name:p.name})),enrolled:s.joined.length}));
  registerRiddle({router,s,auth,guard,save,person});
  const handlers=routes.get(req.method+' /api/'+req.params.action);if(!handlers)return {status:404,jsonBody:{error:'Ruta no encontrada'}};
  const headers=Object.fromEntries(req.headers.entries());let input={};if(req.method==='POST'){const raw=await req.text();if(Buffer.byteLength(raw)>20480)return {status:413,jsonBody:{error:'Solicitud demasiado grande'}};try{input=JSON.parse(raw)}catch{return {status:400,jsonBody:{error:'JSON inválido'}};}if(!input||typeof input!=='object'||Array.isArray(input))return {status:400,jsonBody:{error:'JSON inválido'}};}
