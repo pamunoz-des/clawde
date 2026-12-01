@@ -1,3 +1,4 @@
+import {registerAwards} from './awards.js';
 import {registerRiddle} from './riddle.js';
 import {app} from '@azure/functions';
 import {BlobServiceClient} from '@azure/storage-blob';
@@ -70,6 +71,7 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
  });
  router.get('/api/roster-admin',guard,(q,r)=>r.json({source:process.env.ASADO_PARTICIPANTS_B64==='BLOB:participants.json'?'blob':'environment',total:people.length,people:people.map(p=>({id:p.id,name:p.name})),enrolled:s.joined.length}));
  registerRiddle({router,s,auth,guard,save,person});
+ registerAwards({router,s,auth,guard,save,person,people});
  const handlers=routes.get(req.method+' /api/'+req.params.action);if(!handlers)return {status:404,jsonBody:{error:'Ruta no encontrada'}};
  const headers=Object.fromEntries(req.headers.entries());let input={};if(req.method==='POST'){const raw=await req.text();if(Buffer.byteLength(raw)>20480)return {status:413,jsonBody:{error:'Solicitud demasiado grande'}};try{input=JSON.parse(raw)}catch{return {status:400,jsonBody:{error:'JSON inválido'}};}if(!input||typeof input!=='object'||Array.isArray(input))return {status:400,jsonBody:{error:'JSON inválido'}};}
  const q={headers,body:input};let result={status:200,headers:{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8'}};
