@@ -69,6 +69,17 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
   const data=JSON.stringify(s);await backup.upload(data,Buffer.byteLength(data),{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'application/json'}});
   const removed=s.draws.length;s.draws=[];s.spin=false;await save();return r.json({ok:true,removed,eligible:s.joined.filter(id=>person(id)).length,active:false,backup:backupName});
  });
+ router.post('/api/push-reset',guard,async(q,r)=>{
+  const counts={subscriptions:Object.keys(s.subscriptions||{}).length,owners:Object.keys(s.subscriptionOwners||{}).length,history:(s.pushHistory||[]).length,notices:(s.notices||[]).length};
+  if(q.body.confirm==='PREVIEW')return r.json({ok:true,preview:true,counts});
+  if(q.body.confirm!=='RESET-PUSH')return r.status(400).json({error:'Confirmacion requerida'});
+  const backupName='backups/push-reset-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomBytes(8).toString('hex')+'.json';
+  const backup=BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient(backupName);
+  const data=JSON.stringify({subscriptions:s.subscriptions||{},subscriptionOwners:s.subscriptionOwners||{},pushHistory:s.pushHistory||[],notices:s.notices||[]});
+  await backup.upload(data,Buffer.byteLength(data),{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'application/json'}});
+  s.subscriptions={};s.subscriptionOwners={};s.pushHistory=[];s.notices=[];
+  await save();return r.json({ok:true,removed:counts,backup:backupName});
+ });
  router.get('/api/roster-admin',guard,(q,r)=>r.json({source:process.env.ASADO_PARTICIPANTS_B64==='BLOB:participants.json'?'blob':'environment',total:people.length,people:people.map(p=>({id:p.id,name:p.name})),enrolled:s.joined.length}));
  registerRiddle({router,s,auth,guard,save,person});
  registerAwards({router,s,auth,guard,save,person,people});
