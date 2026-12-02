@@ -1,3 +1,4 @@
+import {registerHunt} from './hunt.js';
 import {registerQuiz} from './quiz.js';
 import {registerAwards} from './awards.js';
 import {registerRiddle} from './riddle.js';
@@ -111,6 +112,11 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
  const name='backups/quiz-reset-'+crypto.randomUUID()+'.json';
  const b=BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient(name);
  const data=JSON.stringify(quiz);await b.upload(data,Buffer.byteLength(data),{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'application/json'}});return name;
+ }});
+ registerHunt({router,s,auth,guard,save,person,qr:url=>QRCode.toDataURL(url,{width:320,margin:4}),backup:async hunt=>{
+ const name='backups/hunt-reset-'+crypto.randomUUID()+'.json';
+ const b=BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient(name);
+ const data=JSON.stringify(hunt);await b.upload(data,Buffer.byteLength(data),{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'application/json'}});return name;
  }});
  const handlers=routes.get(req.method+' /api/'+req.params.action);if(!handlers)return {status:404,jsonBody:{error:'Ruta no encontrada'}};
  const headers=Object.fromEntries(req.headers.entries());let input={};if(req.method==='POST'){const raw=await req.text();if(Buffer.byteLength(raw)>20480)return {status:413,jsonBody:{error:'Solicitud demasiado grande'}};try{input=JSON.parse(raw)}catch{return {status:400,jsonBody:{error:'JSON inválido'}};}if(!input||typeof input!=='object'||Array.isArray(input))return {status:400,jsonBody:{error:'JSON inválido'}};}
