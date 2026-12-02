@@ -1,0 +1,12 @@
+import {randomUUID} from 'node:crypto';
+export function registerPhotos({router,s,auth,guard,save,person,putPhoto,getPhoto}){
+ const state=()=>s.photos??{open:false,items:[]};
+ const ensure=()=>s.photos??={open:false,items:[]};
+ const publicItem=p=>({id:p.id,name:p.name,caption:p.caption,time:p.time});
+ const view=(id,admin=false)=>({open:state().open,items:state().items.filter(p=>admin||p.status==='approved'||p.owner===id).map(p=>({...publicItem(p),status:p.status,mine:p.owner===id})),limit:10});
+ const access=(q,r,n)=>q.headers['x-admin-key']?guard(q,r,()=>{q.photoAdmin=true;return n()}):auth(q,r,n);
+ router.get('/api/photos-state',access,(q,r)=>r.json(view(q.id,!!q.photoAdmin)));
+ router.get('/api/photos-image',access,async(q,r)=>{const p=state().items.find(x=>x.id===q.headers['x-photo-id']);if(!p||(!q.photoAdmin&&p.status!=='approved'&&p.owner!==q.id))return r.status(404).json({error:'Foto no disponible'});r.json({image:(await getPhoto(p.id)).toString('base64')});});
+ router.post('/api/photos-upload',auth,async(q,r)=>{const p=person(q.id),{image,caption,consent}=q.body;if(!p||!s.joined.includes(q.id))return r.status(403).json({error:'Debes enrolarte'});if(!state().open)return r.status(409).json({error:'Muro cerrado'});if(consent!==true||typeof caption!=='string'||caption.length>120||typeof image!=='string'||image.length>400000||!(/^[A-Za-z0-9+/]+={0,2}$/).test(image))return r.status(400).json({error:'Foto o consentimiento inválido'});const bytes=Buffer.from(image,'base64');if(bytes.length<4||bytes.length>300000||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes.at(-2)!==255||bytes.at(-1)!==217)return r.status(400).json({error:'Solo JPEG hasta 300 KB'});if(state().items.length>=660||state().items.filter(x=>x.owner===q.id).length>=10)return r.status(409).json({error:'Límite de fotografías alcanzado'});const id=randomUUID();await putPhoto(id,bytes);const item={id,owner:q.id,name:p.name,caption:caption.trim(),time:new Date().toISOString(),status:'pending'};ensure().items.push(item);await save();r.json({ok:true,item:publicItem(item)});});
+ router.post('/api/photos-admin',guard,async(q,r)=>{const {action,id}=q.body;if(action==='open'||action==='close'){ensure().open=action==='open';await save();return r.json(view(null,true));}const item=state().items.find(p=>p.id===id);if(!item||!['approve','hide','reject'].includes(action))return r.status(400).json({error:'Operación inválida'});item.status=action==='approve'?'approved':action==='hide'?'hidden':'rejected';await save();r.json(view(null,true));});
+}

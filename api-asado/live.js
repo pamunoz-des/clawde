@@ -1,4 +1,4 @@
-const modes=['dashboard','agenda','spin','partner','quiz','treasure','awards','uptime','announcement'];
+const modes=['dashboard','agenda','spin','partner','quiz','treasure','awards','uptime','announcement','photos'];
 const initial=()=>({revision:0,mode:'dashboard',current:'Bienvenida',next:'Por anunciar',message:'',updated:null});
 export function registerLive({router,s,guard,save,people,now=Date.now}){
  const control=()=>s.live??initial();

@@ -1,3 +1,4 @@
+import {registerPhotos} from './photos.js';
 import {registerLive} from './live.js';
 import {registerPassport} from './passport.js';
 import {registerHunt} from './hunt.js';
@@ -122,8 +123,10 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
  }});
  registerPassport({router,s,auth,person});
  registerLive({router,s,guard,save,people});
+ const photoBlob=id=>BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient('photos/'+id+'.jpg');
+ registerPhotos({router,s,auth,guard,save,person,putPhoto:async(id,bytes)=>photoBlob(id).upload(bytes,bytes.length,{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'image/jpeg'}}),getPhoto:id=>photoBlob(id).downloadToBuffer()});
  const handlers=routes.get(req.method+' /api/'+req.params.action);if(!handlers)return {status:404,jsonBody:{error:'Ruta no encontrada'}};
- const headers=Object.fromEntries(req.headers.entries());let input={};if(req.method==='POST'){const raw=await req.text();if(Buffer.byteLength(raw)>20480)return {status:413,jsonBody:{error:'Solicitud demasiado grande'}};try{input=JSON.parse(raw)}catch{return {status:400,jsonBody:{error:'JSON inválido'}};}if(!input||typeof input!=='object'||Array.isArray(input))return {status:400,jsonBody:{error:'JSON inválido'}};}
+ const headers=Object.fromEntries(req.headers.entries());let input={};if(req.method==='POST'){const raw=await req.text();if(Buffer.byteLength(raw)>(req.params.action==='photos-upload'?410000:20480))return {status:413,jsonBody:{error:'Solicitud demasiado grande'}};try{input=JSON.parse(raw)}catch{return {status:400,jsonBody:{error:'JSON inválido'}};}if(!input||typeof input!=='object'||Array.isArray(input))return {status:400,jsonBody:{error:'JSON inválido'}};}
  const q={headers,body:input};let result={status:200,headers:{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8'}};
  const r={status(n){result.status=n;return this},json(v){result.jsonBody=v;return this},sendStatus(n){result.status=n;result.jsonBody={error:'Solicitud inválida'};return this}};
  async function next(i){if(i<handlers.length){let pending;await handlers[i](q,r,()=>{pending=next(i+1);return pending});if(pending)await pending;}}
