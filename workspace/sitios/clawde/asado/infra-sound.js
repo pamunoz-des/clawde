@@ -3,17 +3,23 @@
 
     if (document.getElementById("infraSound")) return;
 
-    const audio = new Audio("/asado/audio/game.mp3");
+    const audio = new Audio(
+        "/asado/audio/game.mp3"
+    );
+
     audio.loop = true;
     audio.preload = "none";
 
     let enabled = true;
     let volume = 0.20;
+    let starting = false;
 
     try {
-        enabled = localStorage.getItem("infra-sound") !== "off";
+        enabled =
+            localStorage.getItem("infra-sound") !== "off";
 
-        const saved = localStorage.getItem("infra-volume");
+        const saved =
+            localStorage.getItem("infra-volume");
 
         if (saved !== null && Number.isFinite(Number(saved))) {
             volume = Math.max(0, Math.min(1, Number(saved)));
@@ -26,17 +32,23 @@
     panel.id = "infraSound";
 
     panel.innerHTML = `
-        <button id="infraSoundToggle"
-                type="button"
-                aria-label="Activar musica">
-            &#128266; Infra Sound
+        <button type="button" id="infraSoundToggle">
+            &#128263; Infra Sound
         </button>
-        <input id="infraSoundVolume"
-               type="range"
+
+        <div class="infra-equalizer">
+            ${Array.from({length:24}, (_,i) =>
+                `<i style="--delay:${i * -0.07}s"></i>`
+            ).join("")}
+        </div>
+
+        <input type="range"
+               id="infraSoundVolume"
                min="0"
                max="100"
                value="${Math.round(volume * 100)}"
-               aria-label="Volumen de musica">
+               aria-label="Volumen de Infra Sound">
+
         <small id="infraSoundStatus">
             Presiona para activar
         </small>
@@ -44,56 +56,82 @@
 
     document.body.appendChild(panel);
 
-    const toggle = document.getElementById("infraSoundToggle");
-    const slider = document.getElementById("infraSoundVolume");
-    const status = document.getElementById("infraSoundStatus");
+    const toggle = document.getElementById(
+        "infraSoundToggle"
+    );
+
+    const slider = document.getElementById(
+        "infraSoundVolume"
+    );
+
+    const status = document.getElementById(
+        "infraSoundStatus"
+    );
+
+    function save() {
+        try {
+            localStorage.setItem(
+                "infra-sound",
+                enabled ? "on" : "off"
+            );
+
+            localStorage.setItem(
+                "infra-volume",
+                String(audio.volume)
+            );
+        } catch {}
+    }
 
     function render() {
         const playing = !audio.paused;
+
+        panel.classList.toggle("playing", playing);
 
         toggle.innerHTML = playing
             ? "&#128266; Infra Sound"
             : "&#128263; Infra Sound";
 
-        toggle.setAttribute("aria-pressed", String(playing));
+        toggle.setAttribute(
+            "aria-pressed", String(playing)
+        );
 
-        status.textContent = playing
-            ? "Music ON"
-            : enabled ? "Presiona para activar" : "Music OFF";
-
-        panel.classList.toggle("playing", playing);
-    }
-
-    function save() {
-        try {
-            localStorage.setItem(
-                "infra-sound", enabled ? "on" : "off"
-            );
-            localStorage.setItem(
-                "infra-volume", String(audio.volume)
-            );
-        } catch {}
+        status.textContent = audio.error
+            ? "Audio no disponible"
+            : playing
+                ? "Music ON - " +
+                    Math.round(audio.volume * 100) + "%"
+                : enabled
+                    ? "Presiona para activar"
+                    : "Music OFF";
     }
 
     async function start() {
-        if (!enabled) return;
+        if (!enabled || document.hidden ||
+            starting || !audio.paused) return;
+
+        starting = true;
 
         try {
             await audio.play();
-        } catch {
-            status.textContent = "Presiona para activar";
-        }
 
-        render();
+            if (!enabled || document.hidden) {
+                audio.pause();
+            }
+        } catch {
+            // El navegador puede exigir una interaccion.
+        } finally {
+            starting = false;
+            render();
+        }
     }
 
     toggle.addEventListener("click", async function () {
-        if (audio.paused) {
-            enabled = true;
-            await start();
-        } else {
+        if (!audio.paused || starting) {
             enabled = false;
             audio.pause();
+        } else {
+            enabled = true;
+            await start();
         }
 
         save();
@@ -103,10 +141,11 @@
     slider.addEventListener("input", function () {
         audio.volume = Number(slider.value) / 100;
         save();
+        render();
     });
 
     document.addEventListener("click", function (event) {
-        if (!panel.contains(event.target) && enabled) {
+        if (enabled && !panel.contains(event.target)) {
             start();
         }
     });
@@ -114,20 +153,22 @@
     document.addEventListener("visibilitychange", function () {
         if (document.hidden) {
             audio.pause();
-        } else if (enabled) {
+        } else {
             start();
         }
     });
 
-    audio.addEventListener("play", render);
-    audio.addEventListener("pause", render);
-
-    audio.addEventListener("error", function () {
-        status.textContent = "Audio no disponible";
+    window.addEventListener("pagehide", function () {
+        audio.pause();
     });
 
-    render();
+    window.addEventListener("pageshow", start);
 
-    if (enabled) start();
+    audio.addEventListener("play", render);
+    audio.addEventListener("pause", render);
+    audio.addEventListener("error", render);
+
+    render();
+    start();
 
 })();
