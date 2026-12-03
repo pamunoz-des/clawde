@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), params=new URLSearchParams(location.search), admin=params.get('admin')==='1', demo=params.get('demo')==='1'&&!admin;
-const modes={dashboard:'Panel central',agenda:'Agenda',spin:'Spin & Win',partner:'Compañero secreto',quiz:'Infra Quiz',treasure:'Treasure Hunt',awards:'Ceremonia Infra Awards',uptime:'Uptime · progreso',announcement:'Anuncio gigante',photos:'Photo Wall'};
-const stages={spin:'/asado/spin/',partner:'/asado/partner/',quiz:'/asado/quiz/?stage=1',treasure:'/asado/treasure/?stage=1',awards:'/asado/awards/ceremony/',photos:'/asado/photos/?stage=1'};
+const modes={dashboard:'Panel central',agenda:'Agenda',spin:'Spin & Win',partner:'Compañero secreto',quiz:'Infra Quiz',treasure:'Treasure Hunt',awards:'Ceremonia Infra Awards',uptime:'Uptime · progreso',announcement:'Anuncio gigante',photos:'Photo Wall',meter:'InfraMeter'};
+const stages={spin:'/asado/spin/',partner:'/asado/partner/',quiz:'/asado/quiz/?stage=1',treasure:'/asado/treasure/?stage=1',awards:'/asado/awards/ceremony/',photos:'/asado/photos/?stage=1',meter:'/asado/inframeter/?stage=1'};
 let key='',revision=null,frameMode=null,busy=false,polling=false,last=null;
 const text=(id,value)=>$(id).textContent=value;
 async function api(route,body){const headers={'Content-Type':'application/json'};if(route==='live-admin')headers['x-admin-key']=key;const r=await fetch('/api/asado/'+route,{method:body?'POST':'GET',headers,cache:'no-store',body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'HTTP '+r.status);return d}
