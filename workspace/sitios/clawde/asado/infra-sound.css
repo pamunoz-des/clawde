@@ -1,6 +1,6 @@
 #infraSound {
     position: fixed;
-    right: 16px;
+    left: 16px;
     bottom: 24px;
     z-index: 9000;
     width: 155px;
@@ -46,7 +46,7 @@
 @media(max-width:600px) {
     #infraSound {
         width: 130px;
-        right: 10px;
+        left: 10px;
         bottom: 16px;
     }
 }
