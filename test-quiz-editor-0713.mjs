@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {registerQuiz,questions} from './api-asado/quiz.js';
+let t=100000, backups=0,failBackup=false;const s={joined:['A','B','C'],draws:[1],awards:{phase:'draft'},riddle:{active:true}};
+const person=id=>s.joined.includes(id)?{id,name:id}:null;
+async function call(method,route,body={},id=null,admin=false){const routes=new Map(),router={get:(p,...h)=>routes.set('GET '+p,h),post:(p,...h)=>routes.set('POST '+p,h)};registerQuiz({router,s,person,now:()=>t,save:async()=>{},backup:async()=>{if(failBackup)throw Error('backup failed');backups++;return 'backup.json'},auth:(q,r,n)=>id?n():r.status(401).json({}),guard:(q,r,n)=>admin?n():r.status(403).json({})});let status=200,data;const r={status(x){status=x;return this},json(x){data=x;return this}};const h=routes.get(method+' /api/'+route);async function next(i){if(h[i])await h[i]({id,body},r,()=>next(i+1))}await next(0);return {status,data}}
+const get=()=>call('GET','quiz-state');const cmd=(action,extra={})=>call('POST','quiz-admin',{action,id:s.quiz?.id||'idle',index:s.quiz?.index??-1,...extra},null,true);const answer=(id,choice)=>call('POST','quiz-answer',{id:s.quiz.id,index:s.quiz.index,choice},id);
+const edit=(questions,revision=0,admin=true)=>call('POST','quiz-bank',{questions,revision},null,admin);
+const read=()=>call('GET','quiz-bank',{},null,true);
+assert.equal((await call('GET','quiz-bank')).status,403);
+const bank=structuredClone((await read()).data.questions);bank[0][1]='Pregunta editada';bank[0][3]=0;
+assert.equal((await edit(bank,0,false)).status,403);
+assert.equal((await edit(bank.slice(1))).status,400);
+const bad=structuredClone(bank);bad[0][2][1]=bad[0][2][0];assert.equal((await edit(bad)).status,400);
+failBackup=true;await assert.rejects(()=>edit(bank));assert.equal(s.quizBank,undefined);failBackup=false;
+assert.equal((await edit(bank)).status,200);assert.equal((await edit(bank)).status,409);
+assert.equal((await cmd('lobby')).status,200);assert.equal((await edit(bank,1)).status,409);
+assert.equal((await call('POST','quiz-join',{id:s.quiz.id},'A')).status,200);await cmd('next');t=s.quiz.start+500;
+let v=(await get()).data;assert.equal(v.question.text,'Pregunta editada');assert(!Object.hasOwn(v.question,'correct'));assert(!Object.hasOwn(v,'bank'));
+await answer('A',0);t=s.quiz.end;v=(await get()).data;assert.equal(v.question.correct,0);assert.equal(v.ranking[0].correct,1);
+await cmd('reset',{confirm:'RESET-QUIZ'});assert.equal((await read()).data.questions[0][1],'Pregunta editada');assert.equal((await read()).data.editable,true);assert.equal(s.quiz.bank,undefined);assert.deepEqual(s.draws,[1]);console.log('PASS: permisos, validación, respaldo, revisión, bloqueo, pregunta editada, puntuación, persistencia tras reset');
