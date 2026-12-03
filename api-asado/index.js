@@ -1,3 +1,4 @@
+import {registerVisibility} from './visibility.js';
 import {registerMeter} from './meter.js';
 import {registerPhotos} from './photos.js';
 import {registerLive} from './live.js';
@@ -123,6 +124,7 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
  const data=JSON.stringify(hunt);await b.upload(data,Buffer.byteLength(data),{conditions:{ifNoneMatch:'*'},blobHTTPHeaders:{blobContentType:'application/json'}});return name;
  }});
  registerPassport({router,s,auth,person});
+ registerVisibility({router,s,guard,save});
  registerMeter({router,s,auth,guard,save,person});
  registerLive({router,s,guard,save,people});
  const photoBlob=id=>BlobServiceClient.fromConnectionString(process.env.ASADO_STORAGE_CONNECTION_STRING).getContainerClient('asado-private').getBlockBlobClient('photos/'+id+'.jpg');
