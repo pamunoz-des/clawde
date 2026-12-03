@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {registerRiddle,missionState,correct} from './api-asado/riddle.js';
+import {passport} from './api-asado/passport.js';
+const s={riddle:{active:true,players:{A:{version:1,done:12,started:'2026-01-01',finished:'2026-01-02',hints:[]},B:{version:2,done:2,started:'2026-01-01',hints:[]}}},joined:['A','B']};
+const routes=new Map(),router={get:(path,...fn)=>routes.set('GET '+path,fn),post:(path,...fn)=>routes.set('POST '+path,fn)};
+const auth=(q,r,next)=>q.id?next():r.status(401).json({});const guard=(q,r,next)=>q.admin?next():r.status(403).json({});let saves=0;
+registerRiddle({router,s,auth,guard,save:async()=>{saves++},person:id=>({id,name:id})});
+async function call(method,path,body={},id='A',admin=true){let status=200,data;const q={body,id,admin},r={status(n){status=n;return this},json(x){data=x;return this}};const f=routes.get(method+' /api/'+path);if(f.length===2){let pending;f[0](q,r,()=>{pending=f[1](q,r)});await pending}else await f[0](q,r);return {status,data}}
+let a=(await call('GET','riddle-admin')).data;assert.equal(a.active,false);assert.equal(a.missions[0].ranking[0].completed,12);assert.equal(a.missions[1].ranking[0].completed,2);assert.equal(saves,0);
+assert.equal((await call('POST','riddle-admin',{active:true,version:1,revision:0},'A',false)).status,403);
+a=(await call('POST','riddle-admin',{active:true,version:1,revision:0})).data;assert.equal(a.active,true);
+assert.equal((await call('POST','riddle-admin',{active:true,version:2,revision:a.revision})).status,409);
+let v=(await call('GET','riddle',{},'B')).data;assert.equal(v.version,1);assert.equal(v.started,false);
+v=(await call('POST','riddle',{action:'start',version:1,revision:v.revision},'B')).data;assert.equal(v.level.kind,'power');
+v=(await call('POST','riddle',{action:'answer',version:1,revision:v.revision,level:1,answer:'power'},'B')).data;assert.equal(v.completed,1);
+a=(await call('POST','riddle-admin',{active:false,version:1,revision:a.revision})).data;
+a=(await call('POST','riddle-admin',{active:true,version:2,revision:a.revision})).data;
+assert.equal((await call('POST','riddle',{action:'start',version:1,revision:v.revision})).status,409);
+v=(await call('GET','riddle')).data;assert.equal(v.started,false);v=(await call('POST','riddle',{action:'start',version:2,revision:v.revision})).data;assert.equal(v.level.kind,'text');assert.equal(v.hintSeconds,120);
+v=(await call('POST','riddle',{action:'answer',level:1,answer:'red',version:2,revision:v.revision})).data;assert.equal(v.completed,1);
+assert.equal((await call('POST','riddle-reset',{confirm:'RESET-RIDDLE',version:2,revision:a.revision})).status,409);
+a=(await call('POST','riddle-reset',{confirm:'RESET-RIDDLE',version:1,revision:a.revision})).data;assert.equal(a.missions[0].players,0);assert.equal(a.missions[1].players,2);assert.equal(a.active,true);
+assert.equal(passport(s,{id:'A',name:'A'}).badges.find(b=>b.key==='blackout').progress,1);assert.equal(missionState(s).missions[2].players.B.done,2);assert.equal(correct(1,'red',2),true);
+console.log('PASS: migration, permissions, missions, independent ranks/reset, stale requests, passport');

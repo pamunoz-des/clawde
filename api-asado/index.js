@@ -4,7 +4,7 @@ import {registerPassport} from './passport.js';
 import {registerHunt} from './hunt.js';
 import {registerQuiz} from './quiz.js';
 import {registerAwards} from './awards.js';
-import {registerRiddle} from './riddle.js';
+import {registerRiddle,missionState} from './riddle.js';
 import {app} from '@azure/functions';
 import {BlobServiceClient} from '@azure/storage-blob';
 import push from 'web-push';
@@ -75,9 +75,9 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
  router.post('/api/event-reset',guard,async(q,r)=>{
   const testIds=new Set(['P01','P02','P03','P04']);
   if(people.length!==4||new Set(people.map(p=>p.id)).size!==4||people.some(p=>!testIds.has(p.id)))return r.status(409).json({error:'Solo permitido con nomina de prueba'});
-  const ids=[...s.joined,...Object.values(s.sessions),...Object.values(s.subscriptionOwners),...Object.keys(s.riddle?.players||{}),...s.draws.map(d=>d.id),...s.results.flatMap(x=>x.ids)];
+  const ids=[...s.joined,...Object.values(s.sessions),...Object.values(s.subscriptionOwners),...Object.values(missionState(s).missions).flatMap(m=>Object.keys(m.players)),...s.draws.map(d=>d.id),...s.results.flatMap(x=>x.ids)];
   if(ids.some(id=>!testIds.has(id)))return r.status(409).json({error:'Se detectaron registros ajenos a las pruebas'});
-  const counts={enrolled:s.joined.length,sessions:Object.keys(s.sessions).length,subscriptions:Object.keys(s.subscriptions).length,pushHistory:s.pushHistory.length,notices:s.notices.length,draws:s.draws.length,pairs:s.results.length,riddle:Object.keys(s.riddle?.players||{}).length};
+  const counts={enrolled:s.joined.length,sessions:Object.keys(s.sessions).length,subscriptions:Object.keys(s.subscriptions).length,pushHistory:s.pushHistory.length,notices:s.notices.length,draws:s.draws.length,pairs:s.results.length,riddle:Object.values(missionState(s).missions).flatMap(m=>Object.keys(m.players)).length};
   if(q.body.confirm==='PREVIEW')return r.json({ok:true,preview:true,counts});
   if(q.body.confirm!=='RESET-TEST-EVENT')return r.status(400).json({error:'Confirmacion requerida'});
   const backupName='backups/pre-production-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomBytes(8).toString('hex')+'.json';
@@ -86,7 +86,7 @@ router.post('/api/admin',guard,async(q,r)=>{const {action,message}=q.body;let no
   Object.assign(s,fresh(),{riddle:{active:false,players:{}}});
   await save();return r.json({ok:true,backup:backupName,removed:counts,active:false});
  });
- router.get('/api/control-admin',guard,(q,r)=>r.json({roster:people.length,enrolled:s.joined.length,subscriptions:Object.keys(s.subscriptions).length,pair:{active:!!s.pair,results:s.results},spin:{active:!!s.spin,eligible:s.joined.filter(id=>person(id)&&!s.draws.some(d=>d.id===id)).length,draws:s.draws.map(d=>({id:d.id,name:d.name,time:d.time})),nextDrawAt:s.draws.length?Date.parse(s.draws.at(-1).time)+17000:0},riddle:{active:!!s.riddle?.active,players:Object.keys(s.riddle?.players||{}).length},pushConfigured:ready}));
+ router.get('/api/control-admin',guard,(q,r)=>r.json({roster:people.length,enrolled:s.joined.length,subscriptions:Object.keys(s.subscriptions).length,pair:{active:!!s.pair,results:s.results},spin:{active:!!s.spin,eligible:s.joined.filter(id=>person(id)&&!s.draws.some(d=>d.id===id)).length,draws:s.draws.map(d=>({id:d.id,name:d.name,time:d.time})),nextDrawAt:s.draws.length?Date.parse(s.draws.at(-1).time)+17000:0},riddle:{active:!!s.riddle?.active,players:Object.keys(missionState(s).missions[missionState(s).version].players).length,version:missionState(s).version},pushConfigured:ready}));
  router.post('/api/spin-reset',guard,async(q,r)=>{
   if(q.body.confirm==='PREVIEW')return r.json({ok:true,preview:true,draws:s.draws.length,active:!!s.spin,enrolled:s.joined.length});
   if(q.body.confirm!=='RESET-SPIN')return r.status(400).json({error:'Confirmacion requerida'});

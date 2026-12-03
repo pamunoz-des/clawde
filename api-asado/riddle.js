@@ -107,50 +107,53 @@ export const expertLevels=[
   "0x2A = 42. La frecuencia se obtiene al finalizar la misión."
  ]
 ];
-const edition=p=>2;
+// Migrate legacy players by their recorded edition, never by the current selector.
+export function missionState(s){
+ const old=s.riddle;
+ if(old?.missions) return old;
+ const missions={1:{players:{}},2:{players:{}}};
+ for(const [id,p] of Object.entries(old?.players||{})) missions[p.version===2?2:1].players[id]=p;
+ return {active:false,version:1,revision:0,missions};
+}
+export const missionName=v=>v===2?'Operación Blackout':'Operación Verano';
 const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 export const correct=(level,answer,version=1)=>typeof answer==='string'&&answer.length<=200&&(version===2?expertLevels:levels)[level-1]?.[3].split('|').some(x=>norm(x)===norm(answer));
 export function registerRiddle({router,s,auth,guard,save,person}){
- const game=s.riddle??={active:false,players:{}};
- const get=id=>Object.hasOwn(game.players,id)?game.players[id]:null;
- const rank=(version=2)=>Object.entries(game.players).filter(([,p])=>p.started&&edition(p)===version).map(([id,p])=>({name:person(id)?.name||id,completed:Math.min(12,p.done),finished:p.finished||null,hints:p.hints.length,score:p.finished?Date.parse(p.finished)-Date.parse(p.started)+p.hints.filter(n=>n<=12).length*(edition(p)===2?120000:60000)+(edition(p)===2?(p.errors||0)*15000:0):null})).sort((a,b)=>b.completed-a.completed||(a.score??Infinity)-(b.score??Infinity)||String(a.finished).localeCompare(String(b.finished)));
- const view=id=>{const p=get(id),done=p?.done||0,n=done<12?done+1:done===12&&p?.secretOpen?13:null,version=p?edition(p):2,l=n?(version===2?expertLevels:levels)[n-1]:null;return {version,hintSeconds:version===2?120:60,active:game.active,started:!!p,completed:Math.min(12,done),secretCompleted:done===13,level:game.active&&p&&l?{n,title:l[0],clue:l[1],kind:l[2],hint:p.hints.includes(n)?l[4]:null}:null,ranking:rank(version)}};
- router.get('/api/riddle-public',(q,r)=>r.json({active:game.active}));
+ const game=missionState(s); s.riddle=game;
+ const players=()=>game.missions[game.version].players;
+ const get=id=>Object.hasOwn(players(),id)?players()[id]:null;
+ const rank=(version=game.version)=>Object.entries(game.missions[version].players).filter(([,p])=>p.started).map(([id,p])=>({name:person(id)?.name||id,completed:Math.min(12,p.done),finished:p.finished||null,hints:p.hints.length,score:p.finished?Date.parse(p.finished)-Date.parse(p.started)+p.hints.filter(n=>n<=12).length*(version===2?120000:60000)+(version===2?(p.errors||0)*15000:0):null})).sort((a,b)=>b.completed-a.completed||(a.score??Infinity)-(b.score??Infinity)||String(a.finished).localeCompare(String(b.finished)));
+ const view=id=>{const p=get(id),done=p?.done||0,n=done<12?done+1:done===12&&p?.secretOpen?13:null,version=game.version,l=n?(version===2?expertLevels:levels)[n-1]:null;return {version,revision:game.revision,hintSeconds:version===2?120:60,active:game.active,started:!!p,completed:Math.min(12,done),secretCompleted:done===13,level:game.active&&p&&l?{n,title:l[0],clue:l[1],kind:l[2],hint:p.hints.includes(n)?l[4]:null}:null,ranking:rank(version)}};
+ router.get('/api/riddle-public',(q,r)=>r.json({active:game.active,version:game.version,name:missionName(game.version)}));
  router.get('/api/riddle',auth,(q,r)=>r.json(view(q.id)));
  router.post('/api/riddle',auth,async(q,r)=>{
  if(!game.active)return r.status(409).json({error:'Misión cerrada'});
- const {action,answer,level}=q.body;let p=get(q.id);
- if(action==='start'){if(!p){game.players[q.id]={started:new Date().toISOString(),done:0,hints:[],lastAttempt:0,version:2,errors:0,streak:0};await save()}return r.json(view(q.id))}
+ const {action,answer,level,version,revision}=q.body; if(version!==game.version||revision!==game.revision)return r.status(409).json({error:'La misión cambió. Actualiza la página.'});let p=get(q.id);
+ if(action==='start'){if(!p){players()[q.id]={started:new Date().toISOString(),done:0,hints:[],lastAttempt:0,version:game.version,errors:0,streak:0};await save()}return r.json(view(q.id))}
  if(!p)return r.status(409).json({error:'Inicia la misión primero'});
  if(action==='secret'){if(p.done!==12||answer!=='31')return r.status(400).json({error:'Frecuencia no disponible'});p.secretOpen=true;await save();return r.json(view(q.id))}
  const n=p.done+1;if(n>13||n===13&&!p.secretOpen||level!==n)return r.status(409).json({error:'Nivel no disponible. Actualiza la página.'});
  if(action==='hint'){if(!p.hints.includes(n)){p.hints.push(n);await save()}return r.json(view(q.id))}
  if(action!=='answer')return r.status(400).json({error:'Acción inválida'});
- if(edition(p)===2&&Date.now()<(p.cooldownUntil||0))return r.status(429).json({error:'Espera diez segundos tras tres errores'});
+ if(version===2&&Date.now()<(p.cooldownUntil||0))return r.status(429).json({error:'Espera diez segundos tras tres errores'});
  if(Date.now()-p.lastAttempt<2000)return r.status(429).json({error:'Espera dos segundos entre intentos'});
- p.lastAttempt=Date.now();if(!correct(n,answer,edition(p))){if(edition(p)===2&&n<=12){p.errors=(p.errors||0)+1;p.streak=(p.streak||0)+1;if(p.streak>=3){p.cooldownUntil=Date.now()+10000;p.streak=0}}await save();return r.status(400).json({error:'ACCESS DENIED — Inténtalo nuevamente'})}
+ p.lastAttempt=Date.now();if(!correct(n,answer,version)){if(version===2&&n<=12){p.errors=(p.errors||0)+1;p.streak=(p.streak||0)+1;if(p.streak>=3){p.cooldownUntil=Date.now()+10000;p.streak=0}}await save();return r.status(400).json({error:'ACCESS DENIED — Inténtalo nuevamente'})}
  p.streak=0;p.done=n;if(n===12)p.finished=new Date().toISOString();await save();return r.json(view(q.id));
  });
+ const adminView=()=>({active:game.active,version:game.version,revision:game.revision,ranking:rank(),legacyRanking:rank(1),missions:[1,2].map(version=>({version,name:missionName(version),active:game.active&&game.version===version,players:Object.keys(game.missions[version].players).length,ranking:rank(version)}))});
+ router.get('/api/riddle-admin',guard,(q,r)=>r.json(adminView()));
+ router.post('/api/riddle-admin',guard,async(q,r)=>{
+  const {active,version=game.version,revision}=q.body;
+  if(typeof active!=='boolean'||![1,2].includes(version)||revision!==game.revision)return r.status(409).json({error:'Estado inválido o desactualizado. Actualiza el panel.'});
+  if(game.active&&version!==game.version)return r.status(409).json({error:'Cierra la misión actual primero'});
+  if(game.active!==active||game.version!==version){game.active=active;game.version=version;game.revision++;await save()}
+  r.json(adminView());
+ });
  router.post('/api/riddle-reset',guard,async(q,r)=>{
-    if(q.body.confirm!=='RESET-RIDDLE')
-        return r.status(400).json({
-            error:'Confirmacion requerida'
-        });
-
-    const removed=Object.keys(game.players).length;
-
-    game.active=false;
-    game.players={};
-
-    await save();
-
-    return r.json({
-        ok:true,
-        active:false,
-        removed,
-        ranking:rank()
-    });
-});
-router.get('/api/riddle-admin',guard,(q,r)=>r.json({active:game.active,ranking:rank(),legacyRanking:rank(1)}));
- router.post('/api/riddle-admin',guard,async(q,r)=>{if(typeof q.body.active!=='boolean')return r.status(400).json({error:'Estado inválido'});game.active=q.body.active;await save();r.json({active:game.active,ranking:rank(),legacyRanking:rank(1)})});
+  const {confirm,version,revision}=q.body;
+  if(confirm!=='RESET-RIDDLE'||![1,2].includes(version)||revision!==game.revision)return r.status(400).json({error:'Confirma la misión y actualiza el panel'});
+  if(game.active&&game.version===version)return r.status(409).json({error:'Cierra la misión antes de reiniciar'});
+  const removed=Object.keys(game.missions[version].players).length;
+  game.missions[version].players={};game.revision++;await save();r.json({...adminView(),ok:true,removed});
+ });
 }
