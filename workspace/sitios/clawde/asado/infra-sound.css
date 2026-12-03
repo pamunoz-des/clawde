@@ -1,0 +1,52 @@
+#infraSound {
+    position: fixed;
+    right: 16px;
+    bottom: 24px;
+    z-index: 9000;
+    width: 155px;
+    padding: 10px;
+    border: 1px solid #38786b;
+    border-radius: 16px;
+    background: rgba(8,20,33,.94);
+    color: #75f9df;
+    box-shadow: 0 8px 25px #0004;
+    backdrop-filter: blur(10px);
+    font-family: Arial,sans-serif;
+}
+
+#infraSound button {
+    width: 100%;
+    padding: 9px 4px;
+    border: 0;
+    border-radius: 9px;
+    background: #183b39;
+    color: #75f9df;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+#infraSound.playing button {
+    background: #16765f;
+    color: white;
+}
+
+#infraSound input {
+    width: 100%;
+    margin: 8px 0 4px;
+    accent-color: #75f9df;
+}
+
+#infraSound small {
+    display: block;
+    text-align: center;
+    font-size: 10px;
+    color: #abc4cf;
+}
+
+@media(max-width:600px) {
+    #infraSound {
+        width: 130px;
+        right: 10px;
+        bottom: 16px;
+    }
+}
