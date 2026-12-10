@@ -22,7 +22,8 @@ async function loadRoster(){
  if(!Array.isArray(people)||!people.length)throw Error('Invalid roster');
  for(const key of ['id','name','code','gameCode'])if(people.some(p=>typeof p?.[key]!=='string'||!p[key].trim())||new Set(people.map(p=>p[key])).size!==people.length)throw Error('Invalid roster field');
  const byId=new Map(people.map(p=>[p.id,p]));
- if(people.some(p=>p.pair===p.id||byId.get(p.pair)?.pair!==p.id))throw Error('Invalid roster pairing');
+ /* roster71 */
+ if(people.filter(p=>p.pair===null).length>1||people.some(p=>p.pair!==null&&(p.pair===p.id||byId.get(p.pair)?.pair!==p.id)))throw Error('Invalid roster pairing');
  return people;
 }
 async function dispatch(req,context){
@@ -42,6 +43,11 @@ async function dispatch(req,context){
  }
  try{
  const s=JSON.parse((await blob.downloadToBuffer()).toString('utf8'));
+ // Exclude departed participants from active sessions, enrolment and push.
+ const validIds=new Set(people.map(p=>p.id));
+ s.joined=s.joined.filter(id=>validIds.has(id));
+ for(const [token,id] of Object.entries(s.sessions))if(!validIds.has(id))delete s.sessions[token];
+ for(const [key,id] of Object.entries(s.subscriptionOwners||{}))if(!validIds.has(id)){delete s.subscriptionOwners[key];delete s.subscriptions[key];}
  async function save(){const data=JSON.stringify(s);await blob.upload(data,Buffer.byteLength(data),{conditions:{leaseId:lease.leaseId},blobHTTPHeaders:{blobContentType:'application/json'}});}
  const routes=new Map();const router={get:(p,...h)=>routes.set('GET '+p,h),post:(p,...h)=>routes.set('POST '+p,h)};
 const person=id=>people.find(p=>p.id===id);const auth=(q,r,n)=>{const token=q.headers['x-asado-token']||q.headers.authorization?.replace(/^Bearer /,'');q.id=token&&Object.hasOwn(s.sessions,token)?s.sessions[token]:null;if(!q.id)return r.status(401).json({error:'Debes enrolarte'});n()};const guard=(q,r,n)=>{const k=q.headers['x-admin-key']||'';if(Buffer.byteLength(k)!==Buffer.byteLength(admin)||!crypto.timingSafeEqual(Buffer.from(k),Buffer.from(admin)))return r.status(403).json({error:'Acceso denegado'});n()};
@@ -55,6 +61,7 @@ router.get('/api/pair-me',auth,(q,r)=>{const result=s.results.find(x=>x.ids.incl
 router.post('/api/match',auth,async(q,r)=>{
  if(!s.pair)return r.status(409).json({error:'Actividad cerrada'});
  const p=person(q.id),other=people.find(p=>p.gameCode===q.body.code);
+ if(p?.pair===null)return r.json({matched:false,message:'Estas en reserva para esta actividad. Consulta con coordinacion.'});
  if(!p||!other||p.id===other.id||p.pair!==other.id||other.pair!==p.id||!s.joined.includes(p.id)||!s.joined.includes(other.id))return r.json({matched:false,message:'Todavía no es tu compañero secreto (ambos deben estar enrolados).'});
  const ids=[p.id,other.id].sort();let result=s.results.find(x=>x.ids.join()===ids.join());const created=!result;
  if(created){result={ids,names:ids.map(id=>person(id).name),rank:s.results.length+1,time:new Date().toISOString()};s.results.push(result);await save();
